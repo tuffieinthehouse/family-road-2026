@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>家庭相册</title>
+<style>body{background:#330e17;color:#fff4da;text-align:center;margin:24vh auto;font:16px sans-serif}h1{font:28px serif;letter-spacing:4px}input,button{padding:14px;font-size:16px;border:0;border-radius:6px;background:#fff6e7;color:#421622;max-width:62vw}button{margin-left:5px}</style>
+<form><h1>我们家的相簿</h1><input type=password placeholder="家庭密码" required><button>打开</button><p></p></form>
+<script>
+const field=document.querySelector('input'),msg=document.querySelector('p')
+navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(sessionStorage.familyKey)})
+async function unlock(pass){
+ msg.textContent='正在打开…'
+ try{
+ await navigator.serviceWorker.register('./media.js')
+ await navigator.serviceWorker.ready
+ if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))
+ let n=decodeURIComponent(location.pathname.split('/').pop())
+ if(!n||n==='index.html')n='一路上.html'
+ const res=await fetch(n+'.bin',{cache:'no-store'})
+ if(!res.ok)throw Error()
+ const data=new Uint8Array(await res.arrayBuffer())
+ const raw=Uint8Array.from(atob(pass.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt())
+ const k=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',raw),'AES-GCM',false,['decrypt'])
+ const page=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:new TextEncoder().encode(n)},k,data.slice(12))
+ sessionStorage.familyKey=pass
+ document.open();document.write(new TextDecoder().decode(page));document.close()
+ }catch{sessionStorage.removeItem('familyKey');msg.textContent='请检查密码和网络后重试'}
+}
+document.forms[0].onsubmit=e=>{e.preventDefault();unlock(field.value.trim())}
+if(sessionStorage.familyKey)unlock(sessionStorage.familyKey)
+</script>
