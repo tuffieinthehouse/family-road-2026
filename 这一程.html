@@ -1,22 +1,30 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>家庭相册</title>
-<style>body{background:#330e17;color:#fff4da;text-align:center;margin:24vh auto;font:16px sans-serif}h1{font:28px serif;letter-spacing:4px}input,button{padding:14px;font-size:16px;border:0;border-radius:6px;background:#fff6e7;color:#421622;max-width:62vw}button{margin-left:5px}</style>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100vh;min-height:100svh;background:radial-gradient(ellipse at 85% 8%,#fffef4,transparent 53%),linear-gradient(135deg,#f5e5be,#fbf3dc 54%,#efe0bc);font:16px "PingFang SC","Microsoft YaHei",sans-serif;color:#573934}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='168'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.79' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.85' d='M0 0h168v168H0z'/%3E%3C/svg%3E");mix-blend-mode:multiply;opacity:.24}
+form{width:min(84vw,352px);text-align:center;transform:translateY(-5vh);display:grid;grid-template-columns:1fr auto;gap:10px}
+h1,p{grid-column:1/-1}h1{font:500 28px serif;letter-spacing:.12em;margin:0 0 22px}p{font-size:14px;height:24px;margin:6px 0}
+input,button{font:inherit;border-radius:10px;padding:14px 18px;border:1px solid #80533238;min-width:0}
+input{background:#fffdf4ad;color:inherit;outline-color:#864f42}button{color:#fff9e7;background:#663733;cursor:pointer}
+</style>
 <form><h1>我们家的相簿</h1><input type=password autocomplete="current-password" autocapitalize="none" placeholder="家庭密码" required><button>打开</button><p></p></form>
 <script>
 const field=document.querySelector('input'),msg=document.querySelector('p')
-navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(sessionStorage.familyKey)})
-if(/^#[\w-]{32}$/.test(location.hash)){sessionStorage.invite=location.hash.slice(1);history.replaceState(null,'',location.pathname)}
-if(!sessionStorage.invite&&!sessionStorage.familyKey)msg.textContent='首次访问请使用家庭专属链接'
-const readySW=navigator.serviceWorker.register('./media.js')
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(sessionStorage.familyKey)})
+
+
+const readySW=navigator.serviceWorker?.register('./media.js').catch(()=>null)
 async function unlock(pass){
- if(!sessionStorage.invite&&!sessionStorage.familyKey)return
+
  msg.textContent='正在打开…'
  try{
- await readySW
+ if(!await readySW){msg.textContent="请用 Safari 或 Chrome 浏览器打开";return}
  if(!sessionStorage.familyKey){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
- const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode(sessionStorage.invite),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('D9cKYBAt+GUX6RSFXAEMqStrzZG78TRQinr1VW/Y9V3LikHqVT5WA984T2coug=='),x=>x.charCodeAt())
+ const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('bM7efzyLKMqKDZonBYpSrvdtgdfFmj5O'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
+ const box=Uint8Array.from(atob('9dGFrdwIhy6tJP1x5ucQnebx6J9qQTS4ihtUPNBYGOLsTbZyEZVwCaTMoAqzKA=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
