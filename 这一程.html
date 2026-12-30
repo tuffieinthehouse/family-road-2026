@@ -23,8 +23,8 @@ async function unlock(pass){
  if(!sessionStorage.familyKey){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
- const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('bM7efzyLKMqKDZonBYpSrvdtgdfFmj5O'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('9dGFrdwIhy6tJP1x5ucQnebx6J9qQTS4ihtUPNBYGOLsTbZyEZVwCaTMoAqzKA=='),x=>x.charCodeAt())
+ const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('ABkL-xSgNpu8AtVHqSUJsFg-JCsDHPEK'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
+ const box=Uint8Array.from(atob('BAuax8aWZOk8JMun8MpiXOR3XMB1pgi1uMx6CbPY0/NAjNx1DaH3GRgKPCiO+g=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
