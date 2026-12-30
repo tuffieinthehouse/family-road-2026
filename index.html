@@ -1,6 +1,6 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>家庭相册</title>
 <style>body{background:#330e17;color:#fff4da;text-align:center;margin:24vh auto;font:16px sans-serif}h1{font:28px serif;letter-spacing:4px}input,button{padding:14px;font-size:16px;border:0;border-radius:6px;background:#fff6e7;color:#421622;max-width:62vw}button{margin-left:5px}</style>
-<form><h1>我们家的相簿</h1><input type=password inputmode=numeric placeholder="家庭密码" required><button>打开</button><p></p></form>
+<form><h1>我们家的相簿</h1><input type=password autocomplete="current-password" autocapitalize="none" placeholder="家庭密码" required><button>打开</button><p></p></form>
 <script>
 const field=document.querySelector('input'),msg=document.querySelector('p')
 navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(sessionStorage.familyKey)})
@@ -16,7 +16,7 @@ async function unlock(pass){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
  const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode(sessionStorage.invite),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('jrBKPcdXWG7WHfLUrYt0iIKW5EnJ+GczY5ZS4UT5QtkRqcSExhSD9Vgl58RRkg=='),x=>x.charCodeAt())
+ const box=Uint8Array.from(atob('D9cKYBAt+GUX6RSFXAEMqStrzZG78TRQinr1VW/Y9V3LikHqVT5WA984T2coug=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
@@ -36,3 +36,4 @@ async function unlock(pass){
 document.forms[0].onsubmit=e=>{e.preventDefault();unlock(field.value.trim())}
 if(sessionStorage.familyKey)unlock(sessionStorage.familyKey)
 </script>
+
