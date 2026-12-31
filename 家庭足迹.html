@@ -76,6 +76,62 @@ const carMarkup=`<style>
 <g id="m9wheel"><path fill="#141820" d="M25 23h6v2h2v5h-2v2h-6v-2h-2v-5h2z"/><path fill="#909ca2" d="M26 25h4v1h1v3h-1v1h-4v-1h-1v-3h1z"/><path fill="#38404a" d="M27 26h2v3h-2z"/></g><use href="#m9wheel" x="42"/>
 </svg></div>
 `
+let engine,track,gain,loading
+let enabled=localStorage.getItem('roadAudio')!=='off'
+function resumeMusic(){
+ if(!enabled)return
+ try{
+ engine ||= new (window.AudioContext||window.webkitAudioContext)()
+ if(engine.state!=='running')engine.resume().catch(()=>{})
+ }catch{}
+}
+function mountMusic(){
+ window.roadSession=()=>({pass:current,until:expires})
+ const frame=document.createElement('iframe')
+ frame.title='一路上'
+ frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;background:#fbf6ea'
+ frame.src=location.href
+ const audioButton=document.createElement('button')
+ audioButton.id='musicSwitch'
+ audioButton.style.cssText='position:fixed;right:12px;top:10%;padding:0;border:0;width:40px;height:40px;border-radius:50%;color:#fff6e4;background:#202428aa;font-size:20px;z-index:12'
+ document.body.replaceChildren(frame,audioButton)
+ function refresh(){
+  const playing=enabled&&track&&engine.state==='running'
+  audioButton.textContent=playing?'Ⅱ':'♫'
+  audioButton.setAttribute('aria-label',playing?'暂停背景音乐':'播放背景音乐')
+ }
+ async function load(){
+  if(loading||track||!enabled)return
+  loading=true
+  try{
+   const r=await fetch('background.mp4')
+   if(!r.ok)throw Error()
+   const buffer=await engine.decodeAudioData(await r.arrayBuffer())
+   gain=engine.createGain();gain.connect(engine.destination)
+   track=engine.createBufferSource();track.buffer=buffer;track.loop=true
+   track.connect(gain);track.start()
+  }catch{audioButton.title='点击重试'}finally{loading=false;refresh()}
+ }
+ function start(){
+  resumeMusic()
+  if(engine){engine.onstatechange=refresh;load()}
+ }
+ audioButton.onclick=()=>{
+  enabled=!(enabled&&track&&engine.state==='running')
+  localStorage.setItem('roadAudio',enabled?'on':'off')
+  if(enabled)start();else engine.suspend()
+  refresh()
+ }
+ window.roadGesture=()=>{if(enabled)start()}
+ window.roadDuck=quiet=>{if(gain)gain.gain.setTargetAtTime(quiet?.24:1,engine.currentTime,.14)}
+ frame.onload=()=>window.roadDuck(false)
+ refresh();start()
+ const expire=()=>{if(Date.now()>=expires){current='';engine?.close();location.reload()}}
+ window.addEventListener('pageshow',expire)
+ document.addEventListener('visibilitychange',expire)
+ setTimeout(expire,Math.max(0,expires-Date.now()+50))
+}
+
 async function unlock(pass,until=0){
  if(document.querySelector('.tripWait'))return
  document.body.insertAdjacentHTML('beforeend',carMarkup)
@@ -86,8 +142,8 @@ async function unlock(pass,until=0){
  if(!until){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
- const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('JVZfLM1XfRya0fGynbmUtCdUwopm2ipa'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('wyOEN+rtfL6nQHITfvL4xp46V33fmO1DjAIwy4xzyMbAmelTc1zu9F+Eu95PGg=='),x=>x.charCodeAt())
+ const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('sMJ2-z6ubqP9fB8C6bKLNTFizipkoqdX'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
+ const box=Uint8Array.from(atob('0mbPZ9TpFF1m6nIfQ/j13D5JoOktxAwFHMU+CQEGn8d02aFVnfml+yrUcv6pjg=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
@@ -105,6 +161,7 @@ async function unlock(pass,until=0){
  current=pass
  if(!until)await remember(pass,expires).catch(()=>{})
  field.value=''
+ if(window===top){mountMusic();return}
  const markup=new TextDecoder().decode(page)
  const loader=carMarkup
  document.open();document.write(markup);document.close()
@@ -128,7 +185,7 @@ async function unlock(pass,until=0){
  }else requestAnimationFrame(()=>Promise.allSettled([...document.querySelectorAll('#book img')].map(i=>i.decode())).then(done))
  }catch{document.querySelector(".tripWait")?.remove();msg.textContent='请检查密码和网络后重试'}
 }
-document.forms[0].onsubmit=e=>{e.preventDefault();unlock(field.value.trim())}
-resume()
+document.forms[0].onsubmit=e=>{e.preventDefault();if(window===top)resumeMusic();unlock(field.value.trim())}
+if(parent!==window&&parent.roadSession){const auth=parent.roadSession();unlock(auth.pass,auth.until)}else resume()
 </script>
 
