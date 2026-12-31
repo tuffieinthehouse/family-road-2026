@@ -11,7 +11,39 @@ input{background:#fffdf4ad;color:inherit;outline-color:#864f42}button{color:#fff
 <form><h1>我们家的相簿</h1><input type=password autocomplete="current-password" autocapitalize="none" placeholder="家庭密码" required><button>打开</button><p></p></form>
 <script>
 const field=document.querySelector('input'),msg=document.querySelector('p')
-navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(sessionStorage.familyKey)})
+const ttl=3*60*60*1000
+let current='',expires=0
+try{sessionStorage.removeItem('familyKey')}catch{}
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='key')e.ports[0].postMessage(Date.now()<expires?current:null)})
+async function access(action,value){
+ const db=await new Promise((resolve,reject)=>{
+ const req=indexedDB.open('family-access',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('access')
+ req.onsuccess=()=>resolve(req.result)
+ req.onerror=()=>reject(req.error)
+ })
+ try{return await new Promise((resolve,reject)=>{
+ const tx=db.transaction('access','readwrite'),store=tx.objectStore('access')
+ const req=action==='put'?store.put(value,'album'):store.get('album')
+ req.onsuccess=()=>{if(action==='get'&&req.result&&req.result.until<=Date.now())store.delete('album')}
+ tx.oncomplete=()=>resolve(req.result)
+ tx.onabort=()=>reject(tx.error)
+ })}finally{db.close()}
+}
+async function remember(pass,until){
+ const device=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const box=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(String(until))},device,new TextEncoder().encode(pass))
+ await access('put',{device,iv,until,box})
+}
+async function resume(){
+ try{
+ const entry=await access('get')
+ if(!entry||entry.until<=Date.now())return
+ const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:entry.iv,additionalData:new TextEncoder().encode(String(entry.until))},entry.device,entry.box)
+ if(entry.until>Date.now())await unlock(new TextDecoder().decode(raw),entry.until)
+ }catch{}
+}
 
 
 const readySW=navigator.serviceWorker?.register('./media.js').catch(()=>null)
@@ -44,18 +76,18 @@ const carMarkup=`<style>
 <g id="m9wheel"><path fill="#141820" d="M25 23h6v2h2v5h-2v2h-6v-2h-2v-5h2z"/><path fill="#909ca2" d="M26 25h4v1h1v3h-1v1h-4v-1h-1v-3h1z"/><path fill="#38404a" d="M27 26h2v3h-2z"/></g><use href="#m9wheel" x="42"/>
 </svg></div>
 `
-async function unlock(pass){
+async function unlock(pass,until=0){
  if(document.querySelector('.tripWait'))return
  document.body.insertAdjacentHTML('beforeend',carMarkup)
 
  msg.textContent='正在打开…'
  try{
  if(!await readySW){document.querySelector(".tripWait")?.remove();msg.textContent="请用 Safari 或 Chrome 浏览器打开";return}
- if(!sessionStorage.familyKey){
+ if(!until){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
- const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('vomGn0USK56LlhVjtzKXRWvvteQjXYaL'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('/a52AWyHQZPhmlXjXCQe1bhnvg/HYkKVF7peI2XFVckS/P4JXMWnmqHTd/RvFg=='),x=>x.charCodeAt())
+ const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('JVZfLM1XfRya0fGynbmUtCdUwopm2ipa'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
+ const box=Uint8Array.from(atob('wyOEN+rtfL6nQHITfvL4xp46V33fmO1DjAIwy4xzyMbAmelTc1zu9F+Eu95PGg=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
@@ -68,10 +100,18 @@ async function unlock(pass){
  const raw=Uint8Array.from(atob(pass.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt())
  const k=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',raw),'AES-GCM',false,['decrypt'])
  const page=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:new TextEncoder().encode(n)},k,data.slice(12))
- sessionStorage.familyKey=pass
+ if(until&&until<=Date.now())throw Error()
+ expires=until||Date.now()+ttl
+ current=pass
+ if(!until)await remember(pass,expires).catch(()=>{})
+ field.value=''
  const markup=new TextDecoder().decode(page)
  const loader=carMarkup
  document.open();document.write(markup);document.close()
+ const checkExpiry=()=>{if(Date.now()>=expires){current='';location.reload()}}
+ window.addEventListener('pageshow',checkExpiry)
+ document.addEventListener('visibilitychange',checkExpiry)
+ setTimeout(()=>{checkExpiry();access('get').catch(()=>{})},Math.max(0,expires-Date.now()+10))
  const layer=document.createElement('div')
  layer.innerHTML=loader
  document.body.append(layer)
@@ -86,9 +126,9 @@ async function unlock(pass){
   }
   check()
  }else requestAnimationFrame(()=>Promise.allSettled([...document.querySelectorAll('#book img')].map(i=>i.decode())).then(done))
- }catch{document.querySelector(".tripWait")?.remove();sessionStorage.removeItem('familyKey');msg.textContent='请检查密码和网络后重试'}
+ }catch{document.querySelector(".tripWait")?.remove();msg.textContent='请检查密码和网络后重试'}
 }
 document.forms[0].onsubmit=e=>{e.preventDefault();unlock(field.value.trim())}
-if(sessionStorage.familyKey)unlock(sessionStorage.familyKey)
+resume()
 </script>
 
