@@ -15,16 +15,47 @@ navigator.serviceWorker?.addEventListener('message',e=>{if(e.data==='key')e.port
 
 
 const readySW=navigator.serviceWorker?.register('./media.js').catch(()=>null)
+const carMarkup=`<style>
+.tripWait{position:fixed;inset:0;display:grid;place-items:center;background:#fbf6ea;z-index:9999;pointer-events:auto}
+.tripWait svg{width:192px;max-width:65vw;display:block}
+.tripWait .ride{animation:ride .72s steps(1) infinite}
+.tripWait .dash{animation:dash .55s steps(16) infinite}
+@keyframes ride{0%,60%,100%{transform:translateY(0)}22%,79%{transform:translateY(-1px)}}
+@keyframes dash{to{transform:translateX(-16px)}}
+@media(prefers-reduced-motion:reduce){.tripWait *{animation:none!important}}
+</style>
+<div class="tripWait" role="status" aria-label="加载中">
+<svg viewBox="0 0 96 44" shape-rendering="crispEdges" aria-hidden="true">
+<path fill="#d8c8a9" d="M4 31h88v7H4zM1 34h3v2H1zm91-2h3v2h-3z"/>
+<path fill="#736e67" d="M5 32h86v5H5z"/>
+<svg x="5" y="34" width="86" height="1" overflow="hidden"><path class="dash" stroke="#fff0c7" stroke-width="2" stroke-dasharray="9 7" d="M0 0h108"/></svg>
+<path fill="#443f39" d="M21 32h54v1H21z"/>
+<g class="ride">
+<path fill="#11151d" d="M16 26v-6h1v-4h1v-4h-2v-1h5v-1h32v1h4v1h3v2h3v2h3v2h9v1h4v2h2v7h-3v1H19v-1h-3z"/>
+<path fill="#9daaae" d="M21 11h32v1h4v1H21zM19 18h46v1H19z"/>
+<path fill="#526875" d="M20 13h11v5H19v-3h1zm13 0h11v5H33zm14 0h9v1h3v2h3v2H47z"/>
+<path fill="#92a4a3" d="M21 13h6v1h-6zm13 0h7v1h-7zm13 0h8v1h-8z"/>
+<path fill="#303944" d="M18 20h59v3H18zm18 3h25v3H36z"/>
+<path fill="#bbc2bd" d="M36 21h4v1h-4zm13 0h4v1h-4zM35 27h27v1H35zm32-9h8v1h-8z"/>
+<path fill="#d74c37" d="M16 20h6v1h-3v2h-3z"/>
+<path fill="#ffe3a1" d="M74 20h5v1h2v2h-2v-2h-5z"/>
+<path fill="#10151b" d="M59 17h5v2h-5zM21 29v-4h2v-2h2v-1h6v1h2v2h2v4zm42 0v-4h2v-2h2v-1h6v1h2v2h2v4z"/>
+</g>
+<g id="m9wheel"><path fill="#141820" d="M25 23h6v2h2v5h-2v2h-6v-2h-2v-5h2z"/><path fill="#909ca2" d="M26 25h4v1h1v3h-1v1h-4v-1h-1v-3h1z"/><path fill="#38404a" d="M27 26h2v3h-2z"/></g><use href="#m9wheel" x="42"/>
+</svg></div>
+`
 async function unlock(pass){
+ if(document.querySelector('.tripWait'))return
+ document.body.insertAdjacentHTML('beforeend',carMarkup)
 
  msg.textContent='正在打开…'
  try{
- if(!await readySW){msg.textContent="请用 Safari 或 Chrome 浏览器打开";return}
+ if(!await readySW){document.querySelector(".tripWait")?.remove();msg.textContent="请用 Safari 或 Chrome 浏览器打开";return}
  if(!sessionStorage.familyKey){
  const enc=new TextEncoder(),api=crypto.subtle
  const baseKey=await api.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey'])
- const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('p717lnpwOc_QL7hpCe0RQGfLvd48zIBe'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
- const box=Uint8Array.from(atob('zRb53rjgpDexyGT6OQ6Z20f20PZ1TD+A4PE+5t1biQRJfKNF5Po14CmzHd87Tg=='),x=>x.charCodeAt())
+ const wrapKey=await api.deriveKey({name:'PBKDF2',salt:enc.encode('PVfpLAA0owfE0D_hsmVwKhXrhJpd3tbR'),iterations:600000,hash:'SHA-256'},baseKey,{name:'AES-GCM',length:256},false,['decrypt'])
+ const box=Uint8Array.from(atob('05JDTGB52EZDxkyTD4g4+W1aIc1hVhNUPB7HgfdNopK8Kb4LI9AlQpLuRKUejw=='),x=>x.charCodeAt())
  pass=btoa(String.fromCharCode(...new Uint8Array(await api.decrypt({name:'AES-GCM',iv:box.slice(0,12)},wrapKey,box.slice(12)))))
  }
  await navigator.serviceWorker.ready
@@ -38,8 +69,24 @@ async function unlock(pass){
  const k=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',raw),'AES-GCM',false,['decrypt'])
  const page=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:new TextEncoder().encode(n)},k,data.slice(12))
  sessionStorage.familyKey=pass
- document.open();document.write(new TextDecoder().decode(page));document.close()
- }catch{sessionStorage.removeItem('familyKey');msg.textContent='请检查密码和网络后重试'}
+ const markup=new TextDecoder().decode(page)
+ const loader=carMarkup
+ document.open();document.write(markup);document.close()
+ const layer=document.createElement('div')
+ layer.innerHTML=loader
+ document.body.append(layer)
+ const done=()=>layer.remove()
+ setTimeout(done,12000)
+ if(n==='一路上.html'||n==='这一程.html'){
+  const canvas=document.querySelector('canvas')
+  const check=()=>{
+   if(!layer.isConnected)return
+   if(canvas?.getContext('2d')?.getImageData(75,55,1,1).data[3])done()
+   else setTimeout(check,60)
+  }
+  check()
+ }else requestAnimationFrame(()=>Promise.allSettled([...document.querySelectorAll('#book img')].map(i=>i.decode())).then(done))
+ }catch{document.querySelector(".tripWait")?.remove();sessionStorage.removeItem('familyKey');msg.textContent='请检查密码和网络后重试'}
 }
 document.forms[0].onsubmit=e=>{e.preventDefault();unlock(field.value.trim())}
 if(sessionStorage.familyKey)unlock(sessionStorage.familyKey)
